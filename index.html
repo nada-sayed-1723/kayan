@@ -1,0 +1,44 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>كيان | بورصة</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#0f1419;color:#e7ecf1}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#161d26;position:sticky;top:0;z-index:5}
+h1{margin:0;font-size:22px;color:#3ddc97}nav{display:flex;gap:6px;padding:8px 12px;background:#161d26;border-top:1px solid #222c38}
+nav button{flex:1;padding:10px;border:0;border-radius:8px;background:#222c38;color:#cfd8e3;font-size:15px}nav button.on{background:#3ddc97;color:#06231a;font-weight:700}
+main{padding:12px;max-width:720px;margin:auto}.card{background:#161d26;border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}.sym{font-weight:700}.nm{font-size:12px;color:#8fa0b3}
+.up{color:#3ddc97}.down{color:#ff6b6b}.pill{padding:3px 8px;border-radius:6px;font-weight:700;direction:ltr;display:inline-block;min-width:68px;text-align:center}
+.pill.up{background:#12382b}.pill.down{background:#3d1b1b}.pill.flat{background:#222c38;color:#aab}
+input,textarea,select,button.p{width:100%;padding:11px;margin:5px 0;border-radius:8px;border:1px solid #2c3948;background:#0f1419;color:#e7ecf1;font-size:16px;font-family:inherit}
+button.p{background:#3ddc97;color:#06231a;border:0;font-weight:700}button.l{background:none;border:0;color:#3ddc97;font-size:14px}
+.note{font-size:12px;color:#d9a441;background:#2a2411;padding:8px;border-radius:8px;margin-bottom:10px}.err{color:#ff6b6b;font-size:14px}
+.badge{font-size:11px;background:#2c3948;padding:2px 6px;border-radius:5px;margin-inline-start:6px}.cm{border-top:1px solid #222c38;margin-top:8px;padding-top:6px;font-size:14px}
+.num{direction:ltr;text-align:left}</style></head><body>
+<header><h1>كيان</h1><div id="who"></div></header>
+<nav><button id="t1" class="on">الأسهم</button><button id="t2">التحليلات</button></nav>
+<main id="m"></main>
+<script>
+let me=null,tab=1,stocks=null;const $=s=>document.querySelector(s);
+const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json();if(!r.ok)throw new Error(j.error||'خطأ');return j};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function boot(){me=(await api('/api/me')).user;$('#who').innerHTML=me?`${esc(me.name)} <span class="badge">${me.role==='analyst'?'محلل':'مستثمر'}</span> <button class="l" onclick="out()">خروج</button>`:`<button class="l" onclick="tab=3;show()">دخول / حساب جديد</button>`;show()}
+async function out(){await api('/api/logout',{});boot()}
+$('#t1').onclick=()=>{tab=1;show()};$('#t2').onclick=()=>{tab=2;show()};
+async function show(){$('#t1').className=tab==1?'on':'';$('#t2').className=tab==2?'on':'';
+ if(tab==1)return stockView();if(tab==2)return feedView();return authView()}
+async function stockView(){$('#m').innerHTML='جاري التحميل...';const d=await api('/api/stocks');
+ const live=d.liveCount, note=live==d.total?`أسعار الإغلاق من Yahoo Finance (مصدر غير رسمي، آخر جلسة تداول، مش لحظي).`:live>0?`${live} من ${d.total} سهم من Yahoo Finance (إغلاق، مش لحظي). الباقي بيانات تجريبية.`:`كل الأسعار هنا بيانات تجريبية مش حقيقية.`;
+ $('#m').innerHTML=`<div class="note">${note} مش نصيحة استثمارية.</div>`+d.rows.map(r=>{const c=r.pct>0?'up':r.pct<0?'down':'flat';return `<div class="card row" onclick="tab=2;sym='${r.symbol}';show()"><div><div class="sym">${r.symbol}${r.live?'':'<span class="badge">تجريبي</span>'}</div><div class="nm">${esc(r.ar)} · ${esc(r.name)}</div></div><div style="text-align:end"><div class="num">${r.price.toFixed(2)} ج.م</div><span class="pill ${c}">${r.pct>0?'+':''}${r.pct.toFixed(2)}%</span></div></div>`}).join('')}
+let sym='';
+async function feedView(){const d=await api('/api/posts'+(sym?'?symbol='+sym:''));const opts=(await api('/api/stocks')).rows.map(r=>`<option value="${r.symbol}">${r.symbol}</option>`).join('');
+ let h=sym?`<div class="card row">تحليلات سهم <b>${sym}</b><button class="l" onclick="sym='';show()">عرض الكل</button></div>`:'';
+ if(me&&me.role==='analyst')h+=`<div class="card"><b>انشر تحليل</b><input id="pt" placeholder="العنوان" maxlength="120"><select id="ps"><option value="">بدون سهم محدد</option>${opts}</select><textarea id="pb" rows="4" placeholder="التحليل..."></textarea><div class="err" id="pe"></div><button class="p" onclick="post()">نشر</button></div>`;
+ else if(!me)h+=`<div class="note">سجّل دخول عشان تعلّق. النشر للمحللين.</div>`;
+ h+=d.posts.map(p=>`<div class="card"><div class="row"><b>${esc(p.title)}</b>${p.symbol?`<span class="badge">${p.symbol}</span>`:''}</div><div class="nm">${esc(p.author)} · ${new Date(p.created).toLocaleString('ar-EG')}</div><p style="white-space:pre-wrap">${esc(p.body)}</p>`+p.comments.map(c=>`<div class="cm"><b>${esc(c.author)}</b>${c.role==='analyst'?'<span class="badge">محلل</span>':''}: ${esc(c.body)}</div>`).join('')+(me?`<div class="row"><input id="c${p.id}" placeholder="اكتب تعليق" maxlength="1000"><button class="l" onclick="cm(${p.id})">إرسال</button></div>`:'')+`</div>`).join('')||'<div class="card">لسه مفيش تحليلات.</div>';
+ $('#m').innerHTML=h}
+async function post(){try{await api('/api/posts',{title:$('#pt').value,symbol:$('#ps').value,body:$('#pb').value});show()}catch(e){$('#pe').textContent=e.message}}
+async function cm(id){const v=$('#c'+id).value;if(!v)return;try{await api(`/api/posts/${id}/comments`,{body:v});show()}catch(e){alert(e.message)}}
+let mode='login';
+function authView(){$('#m').innerHTML=`<div class="card"><b>${mode=='login'?'دخول':'حساب جديد'}</b>${mode=='signup'?'<input id="an" placeholder="الاسم" maxlength="60"><select id="ar"><option value="investor">مستثمر</option><option value="analyst">محلل</option></select>':''}<input id="ae" type="email" placeholder="الإيميل" autocapitalize="off"><input id="ap" type="password" placeholder="كلمة السر (٦ حروف على الأقل)"><div class="err" id="aerr"></div><button class="p" onclick="go()">${mode=='login'?'دخول':'إنشاء حساب'}</button><button class="l" onclick="mode=mode=='login'?'signup':'login';authView()">${mode=='login'?'معندكش حساب؟ سجّل':'عندك حساب؟ ادخل'}</button></div>`}
+async function go(){try{await api('/api/'+mode,{email:$('#ae').value,password:$('#ap').value,name:$('#an')?.value,role:$('#ar')?.value});tab=1;boot()}catch(e){$('#aerr').textContent=e.message}}
+boot();
+</script></body></html>
